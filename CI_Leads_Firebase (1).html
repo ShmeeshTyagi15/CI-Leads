@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>C&I Leads Directory</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#F6F5F8;--surface:#FFFFFF;--surface2:#F0EDF5;--border:#DDD6EE;
+  --text:#202020;--muted:#6C6D70;--accent:#522B91;--accent-light:#EDE8F7;
+  --hot:#D94F2B;--hot-bg:#FDF0EC;--warm:#C47C12;--warm-bg:#FEF7E8;
+  --cold:#3DB769;--cold-bg:#E8F8EE;
+  --green:#3DB769;--green-bg:#E8F8EE;
+  --panel-width:530px;--radius:12px;
+  --shadow:0 1px 3px rgba(82,43,145,.08),0 4px 16px rgba(82,43,145,.07);
+  --shadow-lg:0 8px 40px rgba(82,43,145,.18);
+}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+
+/* ── Loading overlay ── */
+#loading-screen{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;transition:opacity .4s}
+#loading-screen.hide{opacity:0;pointer-events:none}
+.loader-logo{font-family:'DM Serif Display',serif;font-size:28px;color:var(--accent)}
+.loader-logo span{color:#3DB769;font-style:italic}
+.spinner{width:36px;height:36px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loader-text{font-size:13px;color:var(--muted)}
+
+/* ── Sync indicator ── */
+.sync-badge{display:flex;align-items:center;gap:6px;font-size:12px;color:#aaa;padding:4px 10px;border-radius:100px;border:1px solid rgba(255,255,255,.15)}
+.sync-dot{width:7px;height:7px;border-radius:50%;background:#3DB769;flex-shrink:0}
+.sync-dot.syncing{background:#C47C12;animation:pulse .8s infinite}
+.sync-dot.error{background:#D94F2B}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+header{background:#202020;padding:0 2.5rem;display:flex;align-items:center;justify-content:space-between;height:64px;position:sticky;top:0;z-index:100}
+.logo{font-family:'DM Serif Display',serif;font-size:20px;color:#fff;letter-spacing:-.02em}
+.logo span{color:#3DB769;font-style:italic}
+.header-right{display:flex;align-items:center;gap:10px}
+.header-meta{font-size:12px;color:#888;letter-spacing:.06em;text-transform:uppercase}
+.add-btn{display:flex;align-items:center;gap:7px;padding:8px 18px;background:#522B91;color:#fff;border:none;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s}
+.add-btn:hover{background:#3a1d6e}
+
+.controls{padding:2rem 2.5rem 1.25rem;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.search-wrap{position:relative;flex:1;min-width:220px;max-width:360px}
+.search-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+input[type=text],input[type=email],input[type=tel],select,textarea{width:100%;font-family:'DM Sans',sans-serif;font-size:14px;color:var(--text);outline:none;transition:border-color .15s}
+.controls input[type=text]{padding:10px 14px 10px 40px;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
+.controls input[type=text]:focus{border-color:#522B91}
+.controls input[type=text]::placeholder{color:var(--muted)}
+.filter-group{display:flex;gap:6px}
+.filter-btn{padding:8px 16px;border-radius:100px;border:1px solid var(--border);background:var(--surface);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer;transition:all .15s;white-space:nowrap}
+.filter-btn:hover{border-color:#522B91;color:#522B91}
+.filter-btn.active{background:#522B91;border-color:#522B91;color:#fff}
+.filter-btn.hot.active{background:var(--hot);border-color:var(--hot)}
+.filter-btn.warm.active{background:var(--warm);border-color:var(--warm)}
+.filter-btn.cold.active{background:#3DB769;border-color:#3DB769;color:#fff}
+.result-count{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap}
+
+.stats-bar{display:flex;gap:1px;margin:0 2.5rem 1.5rem;background:var(--border);border-radius:var(--radius);overflow:hidden}
+.stat{flex:1;background:var(--surface);padding:14px 18px;display:flex;align-items:center;gap:10px}
+.stat-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.stat-label{font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.04em;text-transform:uppercase}
+.stat-val{font-size:22px;font-weight:600;font-family:'DM Serif Display',serif;color:var(--text);margin-left:auto}
+
+.grid{padding:0 2.5rem 3rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;transition:margin-right .35s ease}
+.grid.panel-open{margin-right:var(--panel-width)}
+
+.card{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);padding:1.25rem;cursor:pointer;transition:box-shadow .18s,transform .18s,border-color .18s;display:flex;flex-direction:column;gap:12px;animation:fadeUp .3s ease both;position:relative}
+.card:hover{box-shadow:var(--shadow);transform:translateY(-2px);border-color:#ccc}
+.card.selected{border-color:#522B91;box-shadow:0 0 0 2px var(--accent-light),var(--shadow)}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.company-initial{width:44px;height:44px;border-radius:10px;background:#EDE8F7;color:#522B91;font-family:'DM Serif Display',serif;font-size:20px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.status-pill{font-size:11px;font-weight:600;letter-spacing:.05em;padding:3px 10px;border-radius:100px;text-transform:uppercase}
+.hot{background:var(--hot-bg);color:var(--hot)}
+.warm{background:var(--warm-bg);color:var(--warm)}
+.cold{background:var(--cold-bg);color:#3DB769}
+.company-name{font-family:'DM Serif Display',serif;font-size:17px;line-height:1.25;color:var(--text);letter-spacing:-.02em}
+.company-industry{font-size:12px;color:var(--muted);margin-top:2px}
+.card-meta{display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--border)}
+.meta-row{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.meta-row svg{flex-shrink:0;opacity:.5}
+.meta-val{color:var(--text);font-weight:500}
+.card-footer{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--border)}
+.meetings-badge{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px}
+.view-btn{font-size:12px;font-weight:600;color:#522B91;letter-spacing:.04em;text-transform:uppercase}
+.card-edit-btn{position:absolute;top:12px;right:12px;opacity:0;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer;transition:opacity .15s,color .15s;font-family:'DM Sans',sans-serif}
+.card:hover .card-edit-btn{opacity:1}
+.card-edit-btn:hover{color:#522B91;border-color:#522B91}
+
+.empty{grid-column:1/-1;padding:4rem 2rem;text-align:center;color:var(--muted);font-size:15px}
+.empty h3{font-family:'DM Serif Display',serif;font-size:22px;color:var(--text);margin-bottom:8px}
+
+.panel-overlay{display:none;position:fixed;inset:0;z-index:200;pointer-events:none}
+.panel-overlay.open{display:block}
+.panel{position:fixed;top:0;right:0;bottom:0;width:var(--panel-width);background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow-lg);overflow-y:auto;transform:translateX(100%);transition:transform .35s cubic-bezier(.22,1,.36,1);pointer-events:all;z-index:201}
+.panel.open{transform:translateX(0)}
+.panel-inner{padding:0 0 3rem}
+.panel-header{position:sticky;top:0;background:#522B91;padding:1.25rem 1.5rem;display:flex;align-items:center;justify-content:space-between;z-index:10}
+.panel-company{font-family:'DM Serif Display',serif;font-size:18px;color:#fff;letter-spacing:-.02em}
+.panel-header-actions{display:flex;gap:8px;align-items:center}
+.panel-edit-btn{display:flex;align-items:center;gap:5px;padding:6px 12px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);border-radius:7px;color:#fff;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:500;cursor:pointer;transition:background .15s}
+.panel-edit-btn:hover{background:rgba(61,183,105,.25)}
+.close-btn{width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,.15);border:none;cursor:pointer;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;transition:background .15s}
+.close-btn:hover{background:rgba(255,255,255,.25)}
+.panel-status-bar{padding:10px 1.5rem;background:var(--surface2);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.panel-section{padding:1.25rem 1.5rem;border-bottom:1px solid var(--border)}
+.panel-section-title{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.info-item{display:flex;flex-direction:column;gap:3px}
+.info-label{font-size:11px;color:var(--muted);font-weight:500}
+.info-val{font-size:14px;color:var(--text);font-weight:500}
+.contact-card{display:flex;align-items:center;gap:14px;padding:14px;background:var(--surface2);border-radius:10px;border:1px solid var(--border)}
+.contact-avatar{width:48px;height:48px;border-radius:50%;background:#EDE8F7;color:#522B91;font-family:'DM Serif Display',serif;font-size:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.contact-name{font-size:15px;font-weight:600;color:var(--text)}
+.contact-role{font-size:12px;color:var(--muted);margin-top:2px}
+.contact-links{display:flex;gap:10px;margin-top:8px;flex-wrap:wrap}
+.contact-link{font-size:12px;color:#522B91}
+.timeline{display:flex;flex-direction:column}
+.timeline-item{display:flex;gap:16px}
+.timeline-left{display:flex;flex-direction:column;align-items:center;padding-top:4px;flex-shrink:0;width:28px}
+.t-dot{width:12px;height:12px;border-radius:50%;border:2px solid #522B91;background:var(--surface);flex-shrink:0}
+.t-dot.positive{border-color:#3DB769}.t-dot.neutral{border-color:var(--warm)}.t-dot.negative{border-color:var(--hot)}
+.t-line{flex:1;width:1px;background:var(--border);margin:4px 0}
+.timeline-item:last-child .t-line{display:none}
+.t-body{padding-bottom:22px;flex:1}
+.t-date{font-size:11px;color:var(--muted);font-weight:500;margin-bottom:5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.t-type-pill{font-size:10px;padding:2px 8px;border-radius:100px;background:var(--surface2);border:1px solid var(--border);color:var(--muted);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.t-card{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;position:relative}
+.t-card-actions{position:absolute;top:10px;right:10px;display:flex;gap:6px;opacity:0;transition:opacity .15s}
+.t-card:hover .t-card-actions{opacity:1}
+.t-action-btn{padding:3px 9px;border-radius:6px;font-family:'DM Sans',sans-serif;font-size:11px;font-weight:600;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--muted);transition:all .15s}
+.t-action-btn:hover{color:#522B91;border-color:#522B91;background:#EDE8F7}
+.t-action-btn.del:hover{color:var(--hot);border-color:var(--hot);background:var(--hot-bg)}
+.t-summary{font-size:13px;color:var(--text);line-height:1.55;padding-right:80px}
+.t-attendees{font-size:11px;color:var(--muted)}
+.t-outcome-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.t-outcome{font-size:11px;font-weight:600;padding:2px 10px;border-radius:100px;text-transform:uppercase;letter-spacing:.05em}
+.t-outcome.positive{background:var(--green-bg);color:#3DB769}.t-outcome.neutral{background:var(--warm-bg);color:var(--warm)}.t-outcome.negative{background:var(--hot-bg);color:var(--hot)}
+.t-next{font-size:12px;color:var(--muted)}
+.t-next strong{color:var(--text);font-weight:500}
+.add-meeting-btn{display:flex;align-items:center;gap:7px;padding:9px 14px;background:transparent;border:1px dashed var(--border);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer;width:100%;margin-top:4px;transition:all .15s}
+.add-meeting-btn:hover{border-color:#522B91;color:#522B91;background:#EDE8F7}
+.next-action-box{background:#EDE8F7;border:1px solid #C8B6D8;border-radius:10px;padding:12px 14px;display:flex;align-items:flex-start;gap:10px}
+.next-action-icon{font-size:18px;flex-shrink:0;margin-top:1px}
+.next-action-text{font-size:13px;color:#522B91;font-weight:500;line-height:1.4}
+.next-action-label{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#9B76C8;margin-bottom:2px}
+.danger-zone{padding:1rem 1.5rem;display:flex;justify-content:flex-end}
+.delete-btn{padding:8px 16px;background:transparent;border:1px solid #FFCCCC;border-radius:8px;color:var(--hot);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;cursor:pointer;transition:all .15s}
+.delete-btn:hover{background:var(--hot-bg);border-color:var(--hot)}
+
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:300;align-items:center;justify-content:center;padding:1.5rem}
+.modal-bg.open{display:flex}
+.modal{background:var(--surface);border-radius:16px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;box-shadow:var(--shadow-lg);animation:modalIn .22s ease}
+@keyframes modalIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.modal-header{padding:1.5rem 1.5rem 1rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--surface);z-index:10}
+.modal-title{font-family:'DM Serif Display',serif;font-size:20px;color:var(--text);letter-spacing:-.02em}
+.modal-close{width:32px;height:32px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);cursor:pointer;color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:18px;transition:all .15s}
+.modal-close:hover{color:var(--text);border-color:#ccc}
+.modal-body{padding:1.5rem}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.form-group{display:flex;flex-direction:column;gap:6px}
+.form-group.full{grid-column:1/-1}
+.form-label{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.form-input{padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);transition:border-color .15s}
+.form-input:focus{border-color:#522B91}
+.form-input::placeholder{color:var(--muted)}
+textarea.form-input{resize:vertical;min-height:80px;line-height:1.5}
+select.form-input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%237A766E' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px;cursor:pointer}
+.section-divider{grid-column:1/-1;display:flex;align-items:center;gap:12px;margin:4px 0}
+.section-divider span{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.section-divider::before,.section-divider::after{content:'';flex:1;height:1px;background:var(--border)}
+.modal-footer{padding:1rem 1.5rem;border-top:1px solid var(--border);display:flex;gap:10px;justify-content:flex-end;position:sticky;bottom:0;background:var(--surface)}
+.btn-cancel{padding:9px 18px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;color:var(--muted);cursor:pointer;transition:all .15s}
+.btn-cancel:hover{border-color:#ccc;color:var(--text)}
+.btn-save{padding:9px 22px;background:#522B91;border:none;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;color:#fff;cursor:pointer;transition:background .15s}
+.btn-save:hover{background:#3a1d6e}
+.saving-overlay{position:absolute;inset:0;background:rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;border-radius:16px;font-size:14px;color:var(--muted)}
+.toast{position:fixed;bottom:2rem;left:50%;transform:translateX(-50%) translateY(20px);background:var(--text);color:#fff;padding:12px 22px;border-radius:100px;font-size:14px;font-weight:500;z-index:500;opacity:0;transition:all .3s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Mobile responsive */
+@media(max-width:768px){
+  header{padding:0 1.25rem}
+  .header-meta{display:none}
+  .controls{padding:1.25rem 1.25rem .75rem}
+  .stats-bar{margin:0 1.25rem 1.25rem}
+  .grid{padding:0 1.25rem 2rem;grid-template-columns:1fr}
+  .grid.panel-open{margin-right:0}
+  .panel{width:100%;border-left:none;border-top:1px solid var(--border)}
+  --panel-width:100%;
+}
+.panel::-webkit-scrollbar,.modal::-webkit-scrollbar{width:4px}
+.panel::-webkit-scrollbar-track,.modal::-webkit-scrollbar-track{background:transparent}
+.panel::-webkit-scrollbar-thumb,.modal::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+</style>
+</head>
+<body>
+
+<div id="loading-screen">
+  <div class="loader-logo">C&amp;I <span>Leads</span></div>
+  <div class="spinner"></div>
+  <div class="loader-text">Connecting to live database…</div>
+</div>
+
+<header>
+  <div class="logo">C&amp;I <span>Leads</span></div>
+  <div class="header-right">
+    <div class="sync-badge" id="sync-badge">
+      <div class="sync-dot" id="sync-dot"></div>
+      <span id="sync-label">Live</span>
+    </div>
+    <div class="header-meta">Commercial &amp; Industrial Pipeline</div>
+    <button class="add-btn" id="open-add-modal">
+      <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Add Company
+    </button>
+  </div>
+</header>
+
+<div class="controls">
+  <div class="search-wrap">
+    <svg class="search-icon" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input type="text" id="search" placeholder="Search company, contact, location…">
+  </div>
+  <div class="filter-group">
+    <button class="filter-btn active" data-filter="all">All</button>
+    <button class="filter-btn hot" data-filter="Hot Lead">Hot</button>
+    <button class="filter-btn warm" data-filter="Warm Lead">Warm</button>
+    <button class="filter-btn cold" data-filter="Cold Lead">Cold</button>
+  </div>
+  <div class="result-count" id="result-count"></div>
+</div>
+
+<div class="stats-bar">
+  <div class="stat"><div class="stat-dot" style="background:#522B91"></div><div><div class="stat-label">Total</div></div><div class="stat-val" id="s-total">—</div></div>
+  <div class="stat"><div class="stat-dot" style="background:#D94F2B"></div><div><div class="stat-label">Hot</div></div><div class="stat-val" id="s-hot">—</div></div>
+  <div class="stat"><div class="stat-dot" style="background:#C47C12"></div><div><div class="stat-label">Warm</div></div><div class="stat-val" id="s-warm">—</div></div>
+  <div class="stat"><div class="stat-dot" style="background:#3DB769"></div><div><div class="stat-label">Cold</div></div><div class="stat-val" id="s-cold">—</div></div>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="panel-overlay" id="overlay">
+  <div class="panel" id="panel">
+    <div class="panel-inner" id="panel-inner"></div>
+  </div>
+</div>
+
+<!-- Company Modal -->
+<div class="modal-bg" id="company-modal">
+  <div class="modal" style="position:relative">
+    <div class="modal-header">
+      <div class="modal-title" id="modal-title">Add New Company</div>
+      <button class="modal-close" id="close-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="section-divider"><span>Company Info</span></div>
+        <div class="form-group full"><label class="form-label">Company Name *</label><input class="form-input" type="text" id="f-name" placeholder="e.g. Apple"></div>
+        <div class="form-group"><label class="form-label">Industry *</label><input class="form-input" type="text" id="f-industry" placeholder="e.g. Technology"></div>
+        <div class="form-group"><label class="form-label">Status *</label>
+          <select class="form-input" id="f-status">
+            <option value="Hot Lead">🔴 Hot Lead</option>
+            <option value="Warm Lead">🟡 Warm Lead</option>
+            <option value="Cold Lead">🔵 Cold Lead</option>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Location</label><input class="form-input" type="text" id="f-location" placeholder="e.g. Cupertino, CA"></div>
+        <div class="form-group"><label class="form-label">Lead Owner</label><input class="form-input" type="text" id="f-owner" placeholder="e.g. Sarah Connor"></div>
+        <div class="form-group full"><label class="form-label">Next Action</label><input class="form-input" type="text" id="f-next" placeholder="e.g. Send proposal by 20 May"></div>
+        <div class="section-divider"><span>Key Contact</span></div>
+        <div class="form-group"><label class="form-label">Contact Name *</label><input class="form-input" type="text" id="f-contact" placeholder="e.g. Tim Cook"></div>
+        <div class="form-group"><label class="form-label">Designation</label><input class="form-input" type="text" id="f-desig" placeholder="e.g. CEO"></div>
+        <div class="form-group"><label class="form-label">Email</label><input class="form-input" type="email" id="f-email" placeholder="e.g. tim@apple.com"></div>
+        <div class="form-group"><label class="form-label">Phone</label><input class="form-input" type="tel" id="f-phone" placeholder="e.g. +1 408-555-0100"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" id="cancel-modal">Cancel</button>
+      <button class="btn-save" id="save-company">Save Company</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Meeting Modal -->
+<div class="modal-bg" id="meeting-modal">
+  <div class="modal" style="max-width:480px;position:relative">
+    <div class="modal-header">
+      <div class="modal-title">Add Meeting</div>
+      <button class="modal-close" id="close-meeting-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label class="form-label">Date *</label><input class="form-input" type="text" id="m-date" placeholder="e.g. 27 May 2025"></div>
+        <div class="form-group"><label class="form-label">Meeting Type</label>
+          <select class="form-input" id="m-type">
+            <option>Video Call</option><option>In-Person Meeting</option><option>On-Site Visit</option>
+            <option>Introductory Call</option><option>Technical Demo</option><option>Workshop</option>
+            <option>Referral Call</option><option>Follow-up Call</option>
+          </select>
+        </div>
+        <div class="form-group full"><label class="form-label">Attendees</label><input class="form-input" type="text" id="m-attendees" placeholder="e.g. Tim Cook, Sarah Connor"></div>
+        <div class="form-group full"><label class="form-label">Summary *</label><textarea class="form-input" id="m-summary" placeholder="What was discussed…"></textarea></div>
+        <div class="form-group"><label class="form-label">Outcome</label>
+          <select class="form-input" id="m-outcome"><option value="Positive">✅ Positive</option><option value="Neutral">🟡 Neutral</option><option value="Negative">❌ Negative</option></select>
+        </div>
+        <div class="form-group"><label class="form-label">Next Step</label><input class="form-input" type="text" id="m-next" placeholder="e.g. Send proposal"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" id="cancel-meeting">Cancel</button>
+      <button class="btn-save" id="save-meeting">Add Meeting</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Meeting Modal -->
+<div class="modal-bg" id="edit-meeting-modal">
+  <div class="modal" style="max-width:480px;position:relative">
+    <div class="modal-header">
+      <div class="modal-title">Edit Meeting</div>
+      <button class="modal-close" id="close-edit-meeting-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label class="form-label">Date *</label><input class="form-input" type="text" id="em-date"></div>
+        <div class="form-group"><label class="form-label">Meeting Type</label>
+          <select class="form-input" id="em-type">
+            <option>Video Call</option><option>In-Person Meeting</option><option>On-Site Visit</option>
+            <option>Introductory Call</option><option>Technical Demo</option><option>Workshop</option>
+            <option>Referral Call</option><option>Follow-up Call</option>
+          </select>
+        </div>
+        <div class="form-group full"><label class="form-label">Attendees</label><input class="form-input" type="text" id="em-attendees"></div>
+        <div class="form-group full"><label class="form-label">Summary *</label><textarea class="form-input" id="em-summary"></textarea></div>
+        <div class="form-group"><label class="form-label">Outcome</label>
+          <select class="form-input" id="em-outcome"><option value="Positive">✅ Positive</option><option value="Neutral">🟡 Neutral</option><option value="Negative">❌ Negative</option></select>
+        </div>
+        <div class="form-group"><label class="form-label">Next Step</label><input class="form-input" type="text" id="em-next"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" id="cancel-edit-meeting">Cancel</button>
+      <button class="btn-save" id="update-meeting">Update Meeting</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════
+// PASTE YOUR FIREBASE CONFIG HERE
+// ═══════════════════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyBxjBV6n6Esr2Z4dcJXaR6Gd6cKlGTqmFY",
+  authDomain: "c-i-leads-b3797.firebaseapp.com",
+  projectId: "c-i-leads-b3797",
+  storageBucket: "c-i-leads-b3797.firebasestorage.app",
+  messagingSenderId: "468246745109",
+  appId: "1:468246745109:web:0537bf94af54ea0b4f7e1c",
+  measurementId: "G-XZLW4VC417"
+};
+// ═══════════════════════════════════════════
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const companiesRef = db.collection('companies');
+
+let companies = [];
+let activeFilter = 'all';
+let selectedId = null;
+let editingId = null;
+let addMeetingForId = null;
+let editMeetingCoId = null;
+let editMeetingIdx = null;
+
+function setSyncState(state) {
+  const dot = document.getElementById('sync-dot');
+  const label = document.getElementById('sync-label');
+  dot.className = 'sync-dot' + (state === 'syncing' ? ' syncing' : state === 'error' ? ' error' : '');
+  label.textContent = state === 'syncing' ? 'Saving…' : state === 'error' ? 'Error' : 'Live';
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+function initials(n) {
+  return (n || '?').split(' ').filter(w => /[A-Za-z]/.test(w[0])).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+}
+function sc(s) { return s === 'Hot Lead' ? 'hot' : s === 'Warm Lead' ? 'warm' : 'cold'; }
+function oc(o) { return (o || 'neutral').toLowerCase(); }
+
+// ── Real-time listener ─────────────────────────────────────
+companiesRef.orderBy('createdAt', 'desc').onSnapshot(snapshot => {
+  companies = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+  document.getElementById('loading-screen').classList.add('hide');
+  renderCards();
+  if (selectedId) {
+    const co = companies.find(c => c.id === selectedId);
+    if (co) renderPanel(co);
+  }
+}, err => {
+  console.error(err);
+  document.getElementById('loading-screen').classList.add('hide');
+  showToast('⚠ Could not connect to database');
+  setSyncState('error');
+});
+
+// ── Seed initial companies if empty ──────────────────────
+async function seedIfEmpty() {
+  const snap = await companiesRef.limit(1).get();
+  if (!snap.empty) return;
+  const seeds = [
+    {name:"Apple",industry:"Technology",status:"Hot Lead",contact:"Tim Cook",designation:"CEO",email:"tim.cook@apple.com",phone:"+1 408-555-0100",location:"Cupertino, CA",leadOwner:"Sarah Connor",nextAction:"Send C&I energy proposal by 5 Jun",meetings:[]},
+    {name:"Google",industry:"Technology",status:"Hot Lead",contact:"Sundar Pichai",designation:"CEO",email:"sundar@google.com",phone:"+1 650-555-0200",location:"Mountain View, CA",leadOwner:"David Osei",nextAction:"Follow up on carbon-free energy RFP",meetings:[]},
+    {name:"Shell",industry:"Energy",status:"Warm Lead",contact:"Wael Sawan",designation:"CEO",email:"w.sawan@shell.com",phone:"+44 20-555-0300",location:"London, UK",leadOwner:"Emily Torres",nextAction:"Provide revised C&I pricing sheet",meetings:[]},
+    {name:"UTCL",industry:"Cement & Manufacturing",status:"Warm Lead",contact:"K.K. Sharma",designation:"Head of Procurement",email:"kk.sharma@utcl.com",phone:"+91 22-555-0400",location:"Mumbai, India",leadOwner:"Rahul Mehta",nextAction:"Share captive power proposal",meetings:[]},
+    {name:"PDG",industry:"Real Estate & Infrastructure",status:"Cold Lead",contact:"Pierre Dupont",designation:"CFO",email:"p.dupont@pdg.com",phone:"+33 1-555-0500",location:"Paris, France",leadOwner:"Claire Bernard",nextAction:"Re-engage after Q3 budget cycle",meetings:[]},
+    {name:"Meta",industry:"Technology",status:"Hot Lead",contact:"Mark Zuckerberg",designation:"CEO",email:"mz@meta.com",phone:"+1 650-555-0600",location:"Menlo Park, CA",leadOwner:"Sarah Connor",nextAction:"Draft 5-year C&I energy agreement",meetings:[]}
+  ];
+  const batch = db.batch();
+  seeds.forEach(s => {
+    const ref = companiesRef.doc();
+    batch.set(ref, { ...s, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+  });
+  await batch.commit();
+}
+seedIfEmpty();
+
+// ── Render cards ──────────────────────────────────────────
+function renderCards() {
+  const q = document.getElementById('search').value.toLowerCase();
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  const filtered = companies.filter(c => {
+    const mf = activeFilter === 'all' || c.status === activeFilter;
+    const ms = !q || [c.name, c.contact, c.location, c.industry, c.leadOwner].some(v => v && v.toLowerCase().includes(q));
+    return mf && ms;
+  });
+  document.getElementById('result-count').textContent = `${filtered.length} of ${companies.length} compan${companies.length !== 1 ? 'ies' : 'y'}`;
+  document.getElementById('s-total').textContent = companies.length;
+  document.getElementById('s-hot').textContent = companies.filter(c => c.status === 'Hot Lead').length;
+  document.getElementById('s-warm').textContent = companies.filter(c => c.status === 'Warm Lead').length;
+  document.getElementById('s-cold').textContent = companies.filter(c => c.status === 'Cold Lead').length;
+
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="empty"><h3>No leads found</h3><p>Try adjusting your search or filter.</p></div>';
+    return;
+  }
+  filtered.forEach((co, fi) => {
+    const card = document.createElement('div');
+    card.className = 'card' + (selectedId === co.id ? ' selected' : '');
+    card.style.animationDelay = (fi * .04) + 's';
+    card.innerHTML = `
+      <button class="card-edit-btn" data-id="${co.id}">Edit</button>
+      <div class="card-head">
+        <div class="company-initial">${initials(co.name)}</div>
+        <span class="status-pill ${sc(co.status)}">${co.status}</span>
+      </div>
+      <div>
+        <div class="company-name">${co.name}</div>
+        <div class="company-industry">${co.industry || '—'}</div>
+      </div>
+      <div class="card-meta">
+        <div class="meta-row"><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span><span class="meta-val">${co.contact || '—'}</span>${co.designation ? ' · ' + co.designation : ''}</span></div>
+        <div class="meta-row"><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span>${co.location || '—'}</span></div>
+        <div class="meta-row"><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Owner: <span class="meta-val">${co.leadOwner || '—'}</span></span></div>
+      </div>
+      <div class="card-footer">
+        <div class="meetings-badge"><svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>${(co.meetings || []).length} meeting${(co.meetings || []).length !== 1 ? 's' : ''}</div>
+        <div class="view-btn">View details →</div>
+      </div>`;
+    card.addEventListener('click', e => { if (!e.target.classList.contains('card-edit-btn')) openPanel(co.id); });
+    card.querySelector('.card-edit-btn').addEventListener('click', e => { e.stopPropagation(); openEditModal(co.id); });
+    grid.appendChild(card);
+  });
+}
+
+// ── Panel ─────────────────────────────────────────────────
+function openPanel(id) {
+  selectedId = id;
+  const co = companies.find(c => c.id === id);
+  if (!co) return;
+  renderPanel(co);
+  document.getElementById('overlay').classList.add('open');
+  document.getElementById('panel').classList.add('open');
+  document.getElementById('grid').classList.add('panel-open');
+  renderCards();
+}
+
+function renderPanel(co) {
+  const meetings = co.meetings || [];
+  const pi = document.getElementById('panel-inner');
+  const timeline = meetings.length ? meetings.map((m, mi) => `
+    <div class="timeline-item">
+      <div class="timeline-left"><div class="t-dot ${oc(m.outcome)}"></div><div class="t-line"></div></div>
+      <div class="t-body">
+        <div class="t-date">${m.date}<span class="t-type-pill">${m.type}</span></div>
+        <div class="t-card">
+          <div class="t-card-actions">
+            <button class="t-action-btn" data-id="${co.id}" data-midx="${mi}">✏ Edit</button>
+            <button class="t-action-btn del" data-id="${co.id}" data-midx="${mi}" data-action="del">🗑</button>
+          </div>
+          <div class="t-summary">${m.summary}</div>
+          ${m.attendees ? `<div class="t-attendees">👥 ${m.attendees}</div>` : ''}
+          <div class="t-outcome-row"><span class="t-outcome ${oc(m.outcome)}">${m.outcome}</span>${m.nextStep ? `<span class="t-next"><strong>Next:</strong> ${m.nextStep}</span>` : ''}</div>
+        </div>
+      </div>
+    </div>`).join('') : '<p style="font-size:13px;color:var(--muted);padding:8px 0">No meetings recorded yet.</p>';
+
+  pi.innerHTML = `
+    <div class="panel-header">
+      <div class="panel-company">${co.name}</div>
+      <div class="panel-header-actions">
+        <button class="panel-edit-btn" id="panel-edit-btn">✏ Edit</button>
+        <button class="close-btn" id="close-panel">✕</button>
+      </div>
+    </div>
+    <div class="panel-status-bar"><span class="status-pill ${sc(co.status)}">${co.status}</span><span style="font-size:13px;color:var(--muted)">${[co.industry, co.location].filter(Boolean).join(' · ') || '—'}</span></div>
+    ${co.nextAction ? `<div class="panel-section"><div class="panel-section-title">Next action</div><div class="next-action-box"><div class="next-action-icon">→</div><div><div class="next-action-label">Action required</div><div class="next-action-text">${co.nextAction}</div></div></div></div>` : ''}
+    <div class="panel-section">
+      <div class="panel-section-title">Company details</div>
+      <div class="info-grid">
+        <div class="info-item"><div class="info-label">Industry</div><div class="info-val">${co.industry || '—'}</div></div>
+        <div class="info-item"><div class="info-label">Location</div><div class="info-val">${co.location || '—'}</div></div>
+        <div class="info-item"><div class="info-label">Lead Owner</div><div class="info-val">${co.leadOwner || '—'}</div></div>
+        <div class="info-item"><div class="info-label">Status</div><div class="info-val"><span class="status-pill ${sc(co.status)}" style="font-size:10px">${co.status}</span></div></div>
+      </div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-section-title">Key contact</div>
+      <div class="contact-card">
+        <div class="contact-avatar">${initials(co.contact || '?')}</div>
+        <div>
+          <div class="contact-name">${co.contact || '—'}</div>
+          <div class="contact-role">${co.designation || ''}</div>
+          <div class="contact-links">${co.email ? `<span class="contact-link">✉ ${co.email}</span>` : ''} ${co.phone ? `<span class="contact-link">📞 ${co.phone}</span>` : ''}</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel-section" style="border-bottom:none">
+      <div class="panel-section-title">Meeting history · ${meetings.length} session${meetings.length !== 1 ? 's' : ''}</div>
+      <div class="timeline">${timeline}</div>
+      <button class="add-meeting-btn" id="add-meeting-btn">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Add Meeting
+      </button>
+    </div>
+    <div class="danger-zone"><button class="delete-btn" id="delete-co-btn">🗑 Delete Company</button></div>`;
+
+  document.getElementById('close-panel').addEventListener('click', closePanel);
+  document.getElementById('panel-edit-btn').addEventListener('click', () => openEditModal(co.id));
+  document.getElementById('add-meeting-btn').addEventListener('click', () => openMeetingModal(co.id));
+  document.getElementById('delete-co-btn').addEventListener('click', () => deleteCompany(co.id));
+  pi.querySelectorAll('.t-action-btn').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const cid = btn.dataset.id;
+      const mi = parseInt(btn.dataset.midx);
+      btn.dataset.action === 'del' ? deleteMeeting(cid, mi) : openEditMeetingModal(cid, mi);
+    });
+  });
+}
+
+function closePanel() {
+  selectedId = null;
+  document.getElementById('panel').classList.remove('open');
+  document.getElementById('grid').classList.remove('panel-open');
+  setTimeout(() => document.getElementById('overlay').classList.remove('open'), 350);
+  renderCards();
+}
+
+// ── CRUD ──────────────────────────────────────────────────
+async function deleteCompany(id) {
+  if (!confirm(`Delete this company? This cannot be undone.`)) return;
+  setSyncState('syncing');
+  await companiesRef.doc(id).delete();
+  setSyncState('live');
+  closePanel(); showToast('Company deleted');
+}
+
+async function deleteMeeting(id, mi) {
+  if (!confirm('Delete this meeting?')) return;
+  const co = companies.find(c => c.id === id);
+  if (!co) return;
+  const meetings = [...(co.meetings || [])];
+  meetings.splice(mi, 1);
+  setSyncState('syncing');
+  await companiesRef.doc(id).update({ meetings });
+  setSyncState('live');
+  showToast('Meeting deleted');
+}
+
+// ── Company Modal ─────────────────────────────────────────
+function openAddModal() {
+  editingId = null;
+  document.getElementById('modal-title').textContent = 'Add New Company';
+  document.getElementById('save-company').textContent = 'Save Company';
+  ['name','industry','location','owner','next','contact','desig','email','phone'].forEach(f => { const el = document.getElementById('f-'+f); if(el) el.value=''; });
+  document.getElementById('f-status').value = 'Hot Lead';
+  document.getElementById('company-modal').classList.add('open');
+}
+
+function openEditModal(id) {
+  editingId = id;
+  const co = companies.find(c => c.id === id);
+  if (!co) return;
+  document.getElementById('modal-title').textContent = 'Edit Company';
+  document.getElementById('save-company').textContent = 'Update Company';
+  document.getElementById('f-name').value = co.name||'';
+  document.getElementById('f-industry').value = co.industry||'';
+  document.getElementById('f-status').value = co.status||'Hot Lead';
+  document.getElementById('f-location').value = co.location||'';
+  document.getElementById('f-owner').value = co.leadOwner||'';
+  document.getElementById('f-next').value = co.nextAction||'';
+  document.getElementById('f-contact').value = co.contact||'';
+  document.getElementById('f-desig').value = co.designation||'';
+  document.getElementById('f-email').value = co.email||'';
+  document.getElementById('f-phone').value = co.phone||'';
+  document.getElementById('company-modal').classList.add('open');
+}
+
+function closeCompanyModal() { document.getElementById('company-modal').classList.remove('open'); }
+
+document.getElementById('save-company').addEventListener('click', async () => {
+  const name = document.getElementById('f-name').value.trim();
+  const contact = document.getElementById('f-contact').value.trim();
+  if (!name) { alert('Company name is required.'); return; }
+  if (!contact) { alert('Contact name is required.'); return; }
+  const data = {
+    name, industry: document.getElementById('f-industry').value.trim(),
+    status: document.getElementById('f-status').value,
+    location: document.getElementById('f-location').value.trim(),
+    leadOwner: document.getElementById('f-owner').value.trim(),
+    nextAction: document.getElementById('f-next').value.trim(),
+    contact, designation: document.getElementById('f-desig').value.trim(),
+    email: document.getElementById('f-email').value.trim(),
+    phone: document.getElementById('f-phone').value.trim()
+  };
+  setSyncState('syncing');
+  if (editingId) {
+    await companiesRef.doc(editingId).update(data);
+    showToast('Company updated ✓');
+  } else {
+    await companiesRef.add({ ...data, meetings: [], createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+    showToast('Company added ✓');
+  }
+  setSyncState('live');
+  closeCompanyModal();
+});
+
+// ── Meeting Modals ────────────────────────────────────────
+function openMeetingModal(id) {
+  addMeetingForId = id;
+  ['date','attendees','next'].forEach(f => document.getElementById('m-'+f).value='');
+  document.getElementById('m-summary').value='';
+  document.getElementById('m-type').value='Video Call';
+  document.getElementById('m-outcome').value='Positive';
+  document.getElementById('meeting-modal').classList.add('open');
+}
+function closeMeetingModal() { document.getElementById('meeting-modal').classList.remove('open'); }
+
+document.getElementById('save-meeting').addEventListener('click', async () => {
+  const date = document.getElementById('m-date').value.trim();
+  const summary = document.getElementById('m-summary').value.trim();
+  if (!date || !summary) { alert('Date and summary are required.'); return; }
+  const co = companies.find(c => c.id === addMeetingForId);
+  const meetings = [{ date, type: document.getElementById('m-type').value, attendees: document.getElementById('m-attendees').value.trim(), summary, outcome: document.getElementById('m-outcome').value, nextStep: document.getElementById('m-next').value.trim() }, ...(co.meetings || [])];
+  setSyncState('syncing');
+  await companiesRef.doc(addMeetingForId).update({ meetings });
+  setSyncState('live');
+  closeMeetingModal(); showToast('Meeting added ✓');
+});
+
+function openEditMeetingModal(id, mi) {
+  editMeetingCoId = id; editMeetingIdx = mi;
+  const co = companies.find(c => c.id === id);
+  const m = (co.meetings || [])[mi];
+  if (!m) return;
+  document.getElementById('em-date').value = m.date||'';
+  document.getElementById('em-type').value = m.type||'Video Call';
+  document.getElementById('em-attendees').value = m.attendees||'';
+  document.getElementById('em-summary').value = m.summary||'';
+  document.getElementById('em-outcome').value = m.outcome||'Positive';
+  document.getElementById('em-next').value = m.nextStep||'';
+  document.getElementById('edit-meeting-modal').classList.add('open');
+}
+function closeEditMeetingModal() { document.getElementById('edit-meeting-modal').classList.remove('open'); }
+
+document.getElementById('update-meeting').addEventListener('click', async () => {
+  const date = document.getElementById('em-date').value.trim();
+  const summary = document.getElementById('em-summary').value.trim();
+  if (!date || !summary) { alert('Date and summary are required.'); return; }
+  const co = companies.find(c => c.id === editMeetingCoId);
+  const meetings = [...(co.meetings || [])];
+  meetings[editMeetingIdx] = { date, type: document.getElementById('em-type').value, attendees: document.getElementById('em-attendees').value.trim(), summary, outcome: document.getElementById('em-outcome').value, nextStep: document.getElementById('em-next').value.trim() };
+  setSyncState('syncing');
+  await companiesRef.doc(editMeetingCoId).update({ meetings });
+  setSyncState('live');
+  closeEditMeetingModal(); showToast('Meeting updated ✓');
+});
+
+// ── Event listeners ───────────────────────────────────────
+document.getElementById('open-add-modal').addEventListener('click', openAddModal);
+document.getElementById('close-modal').addEventListener('click', closeCompanyModal);
+document.getElementById('cancel-modal').addEventListener('click', closeCompanyModal);
+document.getElementById('close-meeting-modal').addEventListener('click', closeMeetingModal);
+document.getElementById('cancel-meeting').addEventListener('click', closeMeetingModal);
+document.getElementById('close-edit-meeting-modal').addEventListener('click', closeEditMeetingModal);
+document.getElementById('cancel-edit-meeting').addEventListener('click', closeEditMeetingModal);
+document.getElementById('company-modal').addEventListener('click', e => { if(e.target===document.getElementById('company-modal')) closeCompanyModal(); });
+document.getElementById('meeting-modal').addEventListener('click', e => { if(e.target===document.getElementById('meeting-modal')) closeMeetingModal(); });
+document.getElementById('edit-meeting-modal').addEventListener('click', e => { if(e.target===document.getElementById('edit-meeting-modal')) closeEditMeetingModal(); });
+document.getElementById('overlay').addEventListener('click', e => { if(e.target===document.getElementById('overlay')) closePanel(); });
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active'); activeFilter = btn.dataset.filter; renderCards();
+  });
+});
+document.getElementById('search').addEventListener('input', renderCards);
+</script>
+</body>
+</html>
